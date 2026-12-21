@@ -1,6 +1,19 @@
-# Customer360 Intelligence Platform
+# Customer360: Customer Success Command Centre
 
 An end-to-end analytics platform that brings together CRM, billing, support, product usage, marketing, and customer feedback data into a single customer view. It helps Customer Success teams understand account health, identify customers at risk of churn, and prioritize the right follow-up actions.
+
+---
+
+## How this differs from customerOS
+
+I have two customer-data projects, and they answer different questions:
+
+| | **Customer360** (this repo) | **[customerOS](https://github.com/Irfat-code/customerOS)** |
+|---|---|---|
+| Question | *Who should my team call today, and why?* | *How do you build a trustworthy multi-domain customer warehouse?* |
+| Audience | Customer Success Managers and CS leadership | Data and analytics engineers |
+| Output | A prioritised work queue: action, owner, SLA and priority per account, plus Metabase dashboards | Validated health and risk scores across SaaS and fintech domains |
+| Engineering focus | Run auditing and monitoring, analytics tested in CI | Layered dbt architecture, score validation, observability models |
 
 ---
 
@@ -163,6 +176,8 @@ Each recommendation includes:
 - Which accounts are good candidates for expansion or referrals?
 - How does customer satisfaction (NPS) relate to retention risk?
 
+Each question has a SQL analysis with results in [`analytics/`](analytics/README.md). They also turned up three scoring rules worth revisiting.
+
 ---
 
 ## Example Output
@@ -215,15 +230,18 @@ docker exec -it c360_airflow_webserver airflow dags trigger customer360_pipeline
 ## Project Structure
 
 ```text
-customer360-intelligence-platform/
-├── datasets/                 Source data by domain
+customer360-analytics/
+├── analytics/                SQL analyses of the marts, with results
+├── datasets/                 Data dictionary for the 10 source tables
 ├── docs/                     Architecture and documentation
 ├── infrastructure/           Docker and PostgreSQL setup
 ├── ingestion/
-│   └── dags/                 Airflow workflows
+│   └── dags/                 Airflow DAG + run-auditing module
 ├── marts/
 │   └── customer360/          dbt project (models, schema tests)
+├── monitoring/               Pipeline health checks over the audit tables
 ├── scripts/                  Data generation utilities
+├── tests/                    Unit tests for the run auditing
 ├── docker-compose.yml
 └── README.md
 ```
@@ -257,7 +275,7 @@ Creates one cleaned and standardized model for each source, including:
 
 ### Audit Layer
 
-After every successful run, the Airflow DAG writes the row count of each mart to `audit.row_counts` and a run summary (run ID, start and end time, total rows) to `audit.pipeline_runs`, so every pipeline run is traceable.
+Every run, successful or failed, is recorded: a run summary in `audit.pipeline_runs`, each mart's row count in `audit.row_counts`, and every dbt test result in `audit.data_quality_results`. Views over these tables flag failed runs, failing tests and sudden row-count changes. See [`monitoring/`](monitoring/).
 
 ---
 
@@ -279,11 +297,19 @@ After every successful run, the Airflow DAG writes the row count of each mart to
 
 ✅ Recommended actions
 
+✅ dbt data quality tests (24)
+
+✅ CI on every push: builds the warehouse, runs dbt and its tests, the unit tests, the monitoring checks and the analytics queries
+
+✅ Run auditing and monitoring (success and failure, test results, row-count alerts)
+
+✅ [Analytics](analytics/) answering the business questions
+
 ### Planned Improvements
 
-- Automated dbt data quality tests
-- CI/CD with GitHub Actions
-- Pipeline monitoring and alerting
+- Recalibrate the expansion threshold and rebalance the risk drivers (see [analytics findings](analytics/README.md#what-this-means-for-the-models))
+- Model the four loaded-but-unused sources: invoices, feature events, campaigns and email events
+- Push failure alerts to Slack or email
 - Cloud deployment
 - Incremental dbt models
 
