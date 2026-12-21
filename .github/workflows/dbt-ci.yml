@@ -49,12 +49,15 @@ jobs:
         run: python -m py_compile ingestion/dags/*.py scripts/*.py
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt pytest
+
+      - name: Unit tests (run auditing)
+        run: pytest -v tests
 
       - name: Apply database schema
         run: |
           for f in infrastructure/postgres/init/*.sql; do
-            PGPASSWORD=customer360 psql -h localhost -U postgres -d customer360 -f "$f"
+            PGPASSWORD=customer360 psql -h localhost -U postgres -d customer360 -v ON_ERROR_STOP=1 -f "$f"
           done
 
       - name: Generate sample data
@@ -85,3 +88,32 @@ jobs:
       - name: Run dbt tests
         working-directory: marts/customer360
         run: dbt test
+
+      - name: Record two audit runs against the real warehouse
+        env:
+          DB_HOST: localhost
+        run: |
+          python - <<'PY'
+          import sys
+          from datetime import datetime, timedelta, timezone
+          sys.path.insert(0, "ingestion/dags")
+          import c360_audit
+          for n in (1, 2):
+              conn = c360_audit.connect()
+              audit_id = c360_audit.record_run(
+                  conn, status="success", run_id=f"ci__{n}",
+                  started_at=datetime.now(timezone.utc) - timedelta(hours=1),
+                  target_dir="marts/customer360/target")
+              conn.close()
+              print("recorded audit run", audit_id)
+          PY
+
+      - name: Monitoring checks
+        run: PGPASSWORD=customer360 psql -h localhost -U postgres -d customer360 -v ON_ERROR_STOP=1 -f monitoring/sql/pipeline_health_checks.sql
+
+      - name: Analytics queries
+        run: |
+          for f in analytics/sql/*.sql; do
+            echo "===== $f"
+            PGPASSWORD=customer360 psql -h localhost -U postgres -d customer360 -v ON_ERROR_STOP=1 -f "$f"
+          done

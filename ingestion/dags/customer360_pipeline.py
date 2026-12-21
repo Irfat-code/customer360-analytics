@@ -1,22 +1,50 @@
 # =============================================================================
 # CUSTOMER360 INTELLIGENCE PLATFORM
 # Airflow DAG: Daily Pipeline Orchestration
-# Runs dbt staging models -> mart models -> audit logging
+# Runs dbt staging models -> mart models -> tests -> audit logging.
+# Every run, successful or failed, is recorded in the audit schema
+# (see ingestion/dags/c360_audit.py and monitoring/README.md).
 # =============================================================================
 
+import os
 from datetime import datetime, timedelta
+
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
+
+import c360_audit
+
+DBT_PROJECT_DIR = "/opt/airflow/scripts/dbt_project"
+DBT_TARGET_DIR = "/tmp/dbt_target"          # dbt writes run_results.json here
+MART_SCHEMA = os.getenv("DBT_TARGET_SCHEMA", "staging")
+
+
+def record_failure(context):
+    """on_failure_callback: log the failed run, the failing task and any test results."""
+    ti = context["task_instance"]
+    conn = c360_audit.connect()
+    try:
+        c360_audit.record_run(
+            conn,
+            status="failed",
+            run_id=context["dag_run"].run_id,
+            started_at=context["dag_run"].start_date,
+            mart_schema=MART_SCHEMA,
+            target_dir=DBT_TARGET_DIR,
+            error_message=f"{ti.task_id}: {context.get('exception')}"[:2000],
+        )
+    finally:
+        conn.close()
+
 
 default_args = {
     "owner": "customer360",
     "depends_on_past": False,
     "retries": 1,
     "retry_delay": timedelta(minutes=5),
+    "on_failure_callback": record_failure,   # fires once a task has used up its retries
 }
-
-DBT_PROJECT_DIR = "/opt/airflow/scripts/dbt_project"
 
 with DAG(
     dag_id="customer360_pipeline",
@@ -56,56 +84,18 @@ with DAG(
     )
 
     def log_pipeline_run(**context):
-        """Record this run in the audit tables: row counts per mart plus a run summary.
-
-        Runs only after dbt run and dbt test have both succeeded, so a row here
-        means the marts were rebuilt and passed their tests.
-        """
-        import json
-        import os
-
-        import psycopg2
-
-        mart_schema = os.getenv("DBT_TARGET_SCHEMA", "staging")
-        marts = ["customer_health", "churn_risk", "recommended_actions"]
-
-        conn = psycopg2.connect(
-            host=os.getenv("DB_HOST", "postgres"),
-            port=int(os.getenv("DB_PORT", "5432")),
-            dbname=os.getenv("DB_NAME", "customer360"),
-            user=os.getenv("DB_USER", "postgres"),
-            password=os.getenv("DB_PASSWORD", "customer360"),
-        )
+        """Record the successful run: mart row counts, run summary and every test result."""
+        conn = c360_audit.connect()
         try:
-            with conn, conn.cursor() as cur:
-                counts = {}
-                for table in marts:
-                    cur.execute(f'SELECT COUNT(*) FROM "{mart_schema}"."{table}"')
-                    counts[table] = cur.fetchone()[0]
-                    cur.execute(
-                        "INSERT INTO audit.row_counts (schema_name, table_name, row_count) "
-                        "VALUES (%s, %s, %s)",
-                        (mart_schema, table, counts[table]),
-                    )
-
-                dag_run = context["dag_run"]
-                cur.execute(
-                    """
-                    INSERT INTO audit.pipeline_runs
-                        (pipeline_name, source_system, status, rows_loaded,
-                         started_at, completed_at, run_metadata)
-                    VALUES (%s, %s, %s, %s, %s, NOW(), %s)
-                    """,
-                    (
-                        "customer360_pipeline",
-                        "airflow",
-                        "success",
-                        sum(counts.values()),
-                        dag_run.start_date,
-                        json.dumps({"run_id": dag_run.run_id, "mart_row_counts": counts}),
-                    ),
-                )
-            print(f"Logged run {context['dag_run'].run_id}: {counts}")
+            audit_id = c360_audit.record_run(
+                conn,
+                status="success",
+                run_id=context["dag_run"].run_id,
+                started_at=context["dag_run"].start_date,
+                mart_schema=MART_SCHEMA,
+                target_dir=DBT_TARGET_DIR,
+            )
+            print(f"Recorded run {context['dag_run'].run_id} as audit.pipeline_runs id {audit_id}")
         finally:
             conn.close()
 
