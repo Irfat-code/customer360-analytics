@@ -88,7 +88,16 @@ Detractors carry the highest risk. But **143 of 200 accounts (72%) count as detr
 
 ### 7. Who is ready for expansion or referral? ([`07_expansion_candidates.sql`](sql/07_expansion_candidates.sql))
 
-**No account qualifies for expansion**, and only 3 qualify for referral (2 Enterprise, 1 Mid-Market). The expansion rule needs a health score of 80+, but the healthiest group averages 55 and no account reaches 80. The health score's components rarely all max out at once, so the threshold is out of reach.
+**No account qualifies for expansion**, and only 3 qualify for referral (2 Enterprise, 1 Mid-Market).
+
+| Tier | Expansion candidates | Referral candidates | Accounts with health 80+ | Highest health score |
+|---|---:|---:|---:|---:|
+| Enterprise | 0 | 2 | 1 | 80.5 |
+| Mid-Market | 0 | 1 | 0 | 73.0 |
+| SMB | 0 | 0 | 0 | 66.0 |
+| Startup | 0 | 0 | 0 | 66.3 |
+
+The expansion rule needs a health score of 80+ **and** more than 5 sessions in the last 30 days. Only one account in 200 clears 80, and it doesn't meet the usage bar. The health score's components rarely all max out at once, so a fixed threshold of 80 is almost out of reach.
 
 ### 8. Does product adoption show in risk? ([`08_adoption_vs_risk.sql`](sql/08_adoption_vs_risk.sql))
 
@@ -104,7 +113,7 @@ Only one account had no sessions in the last 30 days, and it scores 81 (Critical
 
 Running the analyses against the marts surfaced three rules worth revisiting:
 
-1. **Recalibrate the expansion threshold.** Set it from the actual health-score distribution (for example, the top 10%) instead of a fixed 80 that no account reaches.
+1. **Recalibrate the expansion threshold.** Set it from the actual health-score distribution (for example, the top 10%) instead of a fixed 80 that only one account in 200 reaches.
 2. **Rebalance the risk drivers.** One signal (no active subscription) decides the action for 96% of at-risk accounts. Ordering the action rules by severity of each signal, or scoring each signal separately, would let the other reasons through.
 3. **Classify NPS per response, not on the average.**
 
