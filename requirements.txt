@@ -1,0 +1,5 @@
+# Local tools for generating data and running dbt outside Docker
+dbt-core==1.8.3
+dbt-postgres==1.8.2
+faker>=24.0
+psycopg2-binary>=2.9

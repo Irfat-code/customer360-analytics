@@ -6,12 +6,16 @@ on:
     paths:
       - 'marts/**'
       - 'infrastructure/postgres/**'
+      - 'ingestion/**'
+      - 'scripts/**'
       - '.github/workflows/dbt-ci.yml'
   pull_request:
     branches: [main]
     paths:
       - 'marts/**'
       - 'infrastructure/postgres/**'
+      - 'ingestion/**'
+      - 'scripts/**'
 
 jobs:
   dbt-test:
@@ -41,9 +45,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Check DAG and scripts compile
+        run: python -m py_compile ingestion/dags/*.py scripts/*.py
+
       - name: Install dependencies
-        run: |
-          pip install dbt-core==1.8.3 dbt-postgres==1.8.2 faker psycopg2-binary
+        run: pip install -r requirements.txt
 
       - name: Apply database schema
         run: |

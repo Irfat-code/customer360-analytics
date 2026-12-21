@@ -222,9 +222,8 @@ customer360-intelligence-platform/
 ├── ingestion/
 │   └── dags/                 Airflow workflows
 ├── marts/
-│   └── customer360/          dbt project
+│   └── customer360/          dbt project (models, schema tests)
 ├── scripts/                  Data generation utilities
-├── tests/                    Data quality tests
 ├── docker-compose.yml
 └── README.md
 ```
@@ -258,7 +257,7 @@ Creates one cleaned and standardized model for each source, including:
 
 ### Audit Layer
 
-Stores pipeline execution history and row counts so every pipeline run is traceable.
+After every successful run, the Airflow DAG writes the row count of each mart to `audit.row_counts` and a run summary (run ID, start and end time, total rows) to `audit.pipeline_runs`, so every pipeline run is traceable.
 
 ---
 
