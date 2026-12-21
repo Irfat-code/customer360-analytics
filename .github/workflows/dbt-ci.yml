@@ -8,6 +8,9 @@ on:
       - 'infrastructure/postgres/**'
       - 'ingestion/**'
       - 'scripts/**'
+      - 'analytics/**'
+      - 'monitoring/**'
+      - 'tests/**'
       - '.github/workflows/dbt-ci.yml'
   pull_request:
     branches: [main]
@@ -16,6 +19,9 @@ on:
       - 'infrastructure/postgres/**'
       - 'ingestion/**'
       - 'scripts/**'
+      - 'analytics/**'
+      - 'monitoring/**'
+      - 'tests/**'
 
 jobs:
   dbt-test:
